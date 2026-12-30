@@ -1,6 +1,7 @@
 'use strict';
 /* 저장 모양 (localStorage 'baby_calendar')
-   { birth: 'YYYY-MM-DD' | '', items: [{ id, title, start, end, cat, who, docs:[{text,done}], memo, done }] }
+   { birth: 'YYYY-MM-DD' | '', items: [{ id, title, start, end, cat, who, docs:[{text,done}], memo, done, rel? }] }
+   rel: { from, to } = 출산일에서 며칠 떨어졌는지(전이면 음수). 있으면 출산일을 바꿀 때 start·end 를 다시 계산한다.
    날짜는 전부 'YYYY-MM-DD' 글자로 둔다. 글자 그대로 앞뒤 비교가 되고 시간대 문제도 없다. */
 const KEY = 'baby_calendar';
 const CATS = { '지원금·혜택': '#2749c9', '서류·신고': '#8a4b08', '병원·검진': '#b02a5b', '출산 준비': '#1d6b4a' };
@@ -63,7 +64,7 @@ function itemHtml(i) {
   const late = !i.done && i.end < today();
   const when = i.done ? '완료' : i.start > today() && i.start !== i.end ? `시작 ${dday(i.start)}` : i.start === i.end ? dday(i.end) : `마감 ${dday(i.end)}`;
   return `<div class="item"><div class="top"><span>${esc(i.title)}</span><span class="dd ${late ? 'late' : ''}">${when}</span></div>
-    <div class="meta"><i class="dot" style="--c:${CATS[i.cat]}"></i>${i.cat}, ${span(i)}, 담당 ${esc(i.who)}</div>
+    <div class="meta"><i class="dot" style="--c:${CATS[i.cat]}"></i>${i.cat}, ${span(i)}, 담당 ${esc(i.who)}${i.rel ? ', 출산일에 맞춤' : ''}</div>
     ${i.memo ? `<p class="memo">${esc(i.memo)}</p>` : ''}
     ${i.docs.map((d, n) => `<label class="check"><input type="checkbox" data-doc="${n}" data-of="${i.id}" data-f="c${i.id}${n}" ${d.done ? 'checked' : ''}>${esc(d.text)}</label>`).join('')}
     <div class="foot"><label class="check"><input type="checkbox" data-done="${i.id}" data-f="k${i.id}" ${i.done ? 'checked' : ''}><b>이 일정 끝냄</b></label><button class="link" data-edit="${i.id}">고치기</button></div></div>`;
@@ -96,6 +97,27 @@ function draw(opened) {
   if (opened && p) { p.classList.add('open'); setTimeout(() => p.scrollIntoView({ block: 'nearest' }), 240); }
 }
 
+// 출산일에 맞춘 일정의 실제 날짜를 다시 계산한다
+function follow() {
+  if (!data.birth) return;
+  for (const i of data.items) if (i.rel) { i.start = add(data.birth, i.rel.from); i.end = add(data.birth, i.rel.to); }
+}
+const readRel = f => ({ from: +f.fromN.value * +f.fromS.value, to: +f.toN.value * +f.toS.value });
+function setRel(f, from, to) {
+  f.fromN.value = Math.abs(from); f.fromS.value = from < 0 ? -1 : 1;
+  f.toN.value = Math.abs(to); f.toS.value = to < 0 ? -1 : 1;
+}
+// 날짜로 적기와 '며칠 뒤'로 적기 중 하나만 보여 준다
+function showRel() {
+  const f = $('#form').elements, on = f.rel.checked;
+  $('#dates').hidden = $('#dayHint').hidden = on;
+  $('#offsets').hidden = !on;
+  f.fromN.disabled = f.toN.disabled = !on; f.fromN.required = f.toN.required = on;
+  f.rel.disabled = !data.birth;
+  $('#relHint').textContent = data.birth ? '' : '달력 위의 출산 예정일을 먼저 입력하면 쓸 수 있어요.';
+  if (on) { const r = readRel(f); $('#offHint').textContent = `지금 기준 ${md(add(data.birth, r.from))} ~ ${md(add(data.birth, r.to))}`; }
+}
+
 function openEditor(item, day) {
   editing = item;
   const f = $('#form').elements;
@@ -106,6 +128,9 @@ function openEditor(item, day) {
   const v = item || { start: day, end: day };
   f.start.value = v.start; f.end.value = v.end;
   if (item) { f.title.value = v.title; f.cat.value = v.cat; f.who.value = v.who; f.memo.value = v.memo; f.docs.value = v.docs.map(d => d.text).join('\n'); }
+  f.rel.checked = !!(data.birth && item && item.rel);
+  if (f.rel.checked) setRel(f, item.rel.from, item.rel.to);
+  showRel();
   $('#editor').showModal();
 }
 function samples() {
@@ -152,6 +177,9 @@ document.addEventListener('change', e => {
   else {
     // 시작을 마감보다 뒤로 옮기면 마감도 따라간다
     const f = $('#form').elements;
+    if (e.target === f.rel && f.rel.checked) setRel(f, gap(data.birth, f.start.value), gap(data.birth, f.end.value));
+    else if (e.target === f.rel) { const r = readRel(f); f.start.value = add(data.birth, r.from); f.end.value = add(data.birth, r.to); }
+    if (e.target === f.rel) showRel();
     if (e.target === f.start && f.end.value < f.start.value) f.end.value = f.start.value;
     return;
   }
@@ -161,6 +189,8 @@ $('#form').addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target.elements, title = f.title.value.trim();
   if (!title) { $('#error').textContent = '제목을 적어 주세요.'; return; }
+  const rel = f.rel.checked ? readRel(f) : null;
+  if (rel) { f.start.value = add(data.birth, rel.from); f.end.value = add(data.birth, rel.to); }
   if (f.end.value < f.start.value) { $('#error').textContent = '마감이 시작보다 빨라요. 날짜를 확인해 주세요.'; return; }
   // 고칠 때 이미 체크한 서류는 체크를 유지한다
   const old = editing ? editing.docs : [];
@@ -168,14 +198,17 @@ $('#form').addEventListener('submit', e => {
   const v = { title, start: f.start.value, end: f.end.value, cat: f.cat.value, who: f.who.value, memo: f.memo.value.trim(), docs };
   const item = editing || { id: newId(), done: false };
   Object.assign(item, v);
+  if (rel) item.rel = rel;
+  else if (data.birth) delete item.rel;
   if (!editing) data.items.push(item);
   month = item.start.slice(0, 7) + '-01';
   sel = { id: item.id, week: add(item.start, -new Date(item.start + 'T00:00:00Z').getUTCDay()) };
   save(); $('#editor').close(); draw(true);
 });
 $('#birthForm').addEventListener('submit', e => {
-  e.preventDefault(); data.birth = e.target.elements.date.value; save(); $('#birthBox').close(); draw();
+  e.preventDefault(); data.birth = e.target.elements.date.value; follow(); sel = null; save(); $('#birthBox').close(); draw();
 });
+$('#form').addEventListener('input', e => { if (/^(from|to)[NS]$/.test(e.target.name)) showRel(); });
 // 다른 탭에서 고친 내용과, 자정을 넘긴 날짜를 다시 읽는다
 addEventListener('storage', e => { if (e.key === KEY && !document.querySelector('dialog[open]')) { data = load(); sel = null; draw(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });

@@ -30,11 +30,18 @@
   <form id="form">
     <h2 id="editorTitle"></h2>
     <label>제목<input name="title" required maxlength="80"></label>
-    <div class="two">
+    <label class="check"><input name="rel" type="checkbox"><span>출산일에 맞춰 움직이기</span></label>
+    <p class="hint" id="relHint"></p>
+    <div class="two" id="dates">
       <label>시작<input name="start" type="date" required></label>
       <label>마감<input name="end" type="date" required></label>
     </div>
-    <p class="hint">하루짜리 일정은 두 날짜를 같게 두세요.</p>
+    <div id="offsets" hidden>
+      <div class="off"><label>시작<input name="fromN" type="number" inputmode="numeric" min="0" max="3650"></label><label>출산일<select name="fromS"><option value="1">일 뒤</option><option value="-1">일 전</option></select></label></div>
+      <div class="off"><label>마감<input name="toN" type="number" inputmode="numeric" min="0" max="3650"></label><label>출산일<select name="toS"><option value="1">일 뒤</option><option value="-1">일 전</option></select></label></div>
+      <p class="hint" id="offHint" aria-live="polite"></p>
+    </div>
+    <p class="hint" id="dayHint">하루짜리 일정은 두 날짜를 같게 두세요.</p>
     <div class="two">
       <label>종류<select name="cat"></select></label>
       <label>담당<select name="who"><option>함께</option><option>엄마</option><option>아빠</option></select></label>
@@ -49,6 +56,7 @@
   <form id="birthForm">
     <h2 id="birthTitle">출산 예정일</h2>
     <label>날짜<input name="date" type="date"></label>
+    <p class="hint">아기가 태어나면 실제 출생일로 바꿔 주세요. 출산일에 맞춘 일정이 함께 움직여요.</p>
     <div class="actions"><button type="button" data-close>닫기</button><button class="primary">저장</button></div>
   </form>
 </dialog>
